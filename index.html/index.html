@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>AR Duel: telefonda jang</title>
+<!-- Host on HTTPS (GitHub Pages / Netlify). In-app viewers such as Telegram's can block camera and WebRTC. -->
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<style>
+:root{--g:rgba(12,22,26,.6);--l:rgba(190,240,230,.22);--a:#ffb22e;--c:#6ff2d2}
+*{box-sizing:border-box;margin:0;padding:0;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+html,body{height:100%;overflow:hidden;background:#071014;color:#eefaf7;font:600 14px system-ui,sans-serif;touch-action:none}
+#world,video,#fx,.ov{position:fixed;inset:0;width:100%;height:100%}
+video{object-fit:cover}#fx,.ov{pointer-events:none}
+.gl{background:var(--g);border:1px solid var(--l);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-radius:12px}
+button,input{font:inherit;color:inherit;background:var(--g);border:1px solid var(--l);border-radius:12px;padding:10px 14px;touch-action:none}
+button.on{border-color:var(--a);color:var(--a)}
+#top{position:fixed;top:calc(8px + env(safe-area-inset-top));left:8px;right:8px;display:flex;justify-content:space-between;gap:6px}
+#top>*{padding:6px 10px}
+#stats{position:fixed;left:10px;bottom:calc(150px + env(safe-area-inset-bottom));padding:8px;width:150px}
+.bar{height:8px;background:#0008;margin:3px 0 7px}.bar i{display:block;height:100%;background:var(--c)}
+#bot{position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));display:grid;gap:7px}
+.row{display:flex;gap:6px;justify-content:space-between}.row button{flex:1;min-width:0;font-size:12px;padding:10px 3px}
+.gren{background-image:conic-gradient(#000a var(--cd,0deg),transparent 0)}
+#fire{position:fixed;right:14px;bottom:calc(125px + env(safe-area-inset-bottom));width:88px;height:88px;border-radius:50%;border:3px solid var(--a)}
+#gun{position:fixed;right:-10px;bottom:190px;width:min(58vw,290px);pointer-events:none;transition:transform .09s}
+#gun.kick{transform:translate(12px,14px) rotate(7deg);transition:none}#gun.hard{transform:translate(20px,22px) rotate(11deg);transition:none}
+#gun.rel{transform:translateY(120px) rotate(28deg);transition:transform .25s}
+#muz{opacity:0}#gun.kick #muz,#gun.hard #muz{opacity:1}
+#x{position:fixed;left:50%;top:50%;--s:6px}
+#x i{position:absolute;background:var(--c);width:10px;height:2px;margin:-1px 0 0 -5px}
+#x i:nth-child(1){transform:translateX(calc(-5px - var(--s)))}#x i:nth-child(2){transform:translateX(calc(5px + var(--s)))}
+#x i:nth-child(3){transform:rotate(90deg) translateX(calc(-5px - var(--s)))}#x i:nth-child(4){transform:rotate(90deg) translateX(calc(5px + var(--s)))}
+#hm{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);font-size:40px;color:#fff;opacity:0}
+.num{position:fixed;color:var(--a);font-size:24px;pointer-events:none;animation:up .8s forwards}
+@keyframes up{to{transform:translateY(-70px);opacity:0}}
+#dir{position:fixed;left:50%;top:50%;width:0;height:0;opacity:0;transition:opacity .4s}
+#dir:after{content:'▲';position:absolute;top:-120px;left:-25px;width:50px;text-align:center;font-size:44px;color:#ff3b30}
+#burn{opacity:0;box-shadow:inset 0 0 120px 60px #ff5200;background:#ff50001c;transition:opacity .3s}
+#hurt{opacity:0;box-shadow:inset 0 0 90px 25px #e00;transition:opacity .35s}
+#flash{background:#fff;opacity:0}
+.shake{animation:sh .09s 8}@keyframes sh{25%{transform:translate(-18px,10px)}75%{transform:translate(16px,-12px)}}
+.screen{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:safe center;gap:10px;padding:20px;text-align:center;background:#071014e8;overflow:auto;z-index:5}
+.screen>*{max-width:360px;width:100%}h1{font-size:34px}input{text-align:center;text-transform:uppercase;letter-spacing:6px;user-select:text;-webkit-user-select:text}
+[hidden]{display:none!important}
+@media(orientation:landscape){#gun{bottom:45px;width:230px}#bot{grid-template-columns:2fr 4fr 1fr}#fire{bottom:70px;width:76px;height:76px}#stats{bottom:64px}}
+</style>
+</head>
+<body>
+<div id="world">
+<video id="cam" autoplay playsinline muted></video>
+<canvas id="fx"></canvas>
+<svg id="gun" viewBox="0 0 300 220">
+<path id="muz" fill="#ffd35a" d="M60 48L5 20L40 55L0 70L45 72L30 105L70 75Z"/>
+<g id="pistol" fill="#26343a" stroke="#6ff2d2" stroke-width="2"><path d="M55 55L190 75L215 95L300 190L245 220L185 135L150 125L55 80Z"/><path fill="none" d="M75 65L180 82M160 127Q160 160 195 150"/></g>
+<g id="rifle" hidden fill="#303d38" stroke="#ffb22e" stroke-width="2"><path d="M55 55L105 58L110 45L122 62L190 72L200 55L220 80L300 130V200L235 140L220 145L245 215L210 220L190 135L165 130L150 195L115 185L135 120L90 100L55 70Z"/></g>
+</svg>
+</div>
+<div class="ov" id="burn"></div><div class="ov" id="hurt"></div><div class="ov" id="flash"></div>
+<div id="x"><i></i><i></i><i></i><i></i></div><div id="hm">✕</div><div id="dir"></div>
+<div id="top"><button id="code">------</button><div class="gl" id="score">0 : 0</div><div class="gl" id="time">3:00</div><div class="gl" id="ping">uzilgan</div><button id="mute">🔊</button></div>
+<div id="stats" class="gl">Jon <b id="hpT"></b><div class="bar"><i id="hpB"></i></div>Zirh <b id="arT"></b><div class="bar"><i id="arB"></i></div>O‘q <b id="ammo"></b></div>
+<button id="fire">OTISH</button>
+<div id="bot">
+<div class="row"><button id="w0" class="on">To‘pponcha</button><button id="w1">Avtomat</button></div>
+<div class="row" id="grens"></div>
+<div class="row"><button id="reload">Qayta o‘qlash</button><button id="lock">Nishonni belgilash</button></div>
+</div>
+
+<div class="screen" id="lobby">
+<h1>AR Duel</h1>
+<p>Ikkala o‘yinchi ham yorqin, bir rangli ko‘ylak yoki jilet kiysin. O‘yinda raqibning kiyimiga qarating va <b>Nishonni belgilash</b> tugmasini bosing. O‘qlar faqat shu rangga tegadi. Ochiq joyda o‘ynang va oyoq ostiga qarang.</p>
+<button id="host">Xona yaratish</button>
+<input id="room" maxlength="6" placeholder="XONA ID" autocomplete="off">
+<button id="join">Xonaga kirish</button>
+<p id="msg">HTTPS havolani Chrome yoki Safari’da oching, ilova ichidagi oynada emas.</p>
+<button id="share" hidden>Taklif yuborish</button>
+</div>
+<div class="screen" id="end" hidden><h1 id="result"></h1><p id="kd"></p><button id="again">Qayta o‘ynash</button></div>
+
+<script>
+const $=id=>document.getElementById(id), rnd=(a,b)=>a+Math.random()*(b-a);
+const W=[{dmg:24,mag:15,res:60,gap:170,rel:1100,spread:3},{dmg:14,mag:30,res:120,gap:95,rel:2200,spread:8}];
+const G=[['molotov','🔥 Olov',14],['he','💥 Portlaydigan',12],['smoke','🌫 Tutaydigan',16],['flash','⚡ Oqartiradigan',18]];
+let peer,conn,isHost,code,me,w=0,ammo,reserve,spread=0,firing=false,nextShot=0,reloadT,k=0,d=0,endAt=0,over=true,target,rtt=0,heading=null,retry,dirT,fxList=[],gen=0;
+const cd=[0,0,0,0];
+
+/* Audio and haptics */
+let ac,master,muted=false;
+function initAudio(){if(!ac){ac=new(window.AudioContext||window.webkitAudioContext)();master=ac.createGain();master.connect(ac.destination)}ac.resume()}
+function tone(f,dur,vol=.2,type='square',to=f,delay=0){if(!ac)return;const t=ac.currentTime+delay,o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(to,t+dur);g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);o.connect(g).connect(master);o.start(t);o.stop(t+dur)}
+function noise(dur,vol,freq,delay=0){if(!ac)return;const n=ac.sampleRate*dur|0,b=ac.createBuffer(1,n,ac.sampleRate),a=b.getChannelData(0);for(let i=0;i<n;i++)a[i]=rnd(-1,1)*(1-i/n)**2;const s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain();s.buffer=b;f.frequency.value=freq;g.gain.value=vol;s.connect(f).connect(g).connect(master);s.start(ac.currentTime+delay)}
+const buzz=p=>navigator.vibrate&&navigator.vibrate(p);
+const sting=win=>(win?[523,659,784,1046]:[392,330,262,196]).forEach((f,i)=>tone(f,.3,.2,'triangle',f,i*.18));
+
+/* State */
+const send=m=>{if(conn&&conn.open)conn.send(m)};
+function spawn(){me={hp:100,ar:100,dead:false};ammo=W.map(x=>x.mag);reserve=W.map(x=>x.res);clearTimeout(reloadT);reloadT=0;$('gun').classList.remove('rel');hud()}
+function hud(){$('hpT').textContent=Math.ceil(me.hp);$('arT').textContent=Math.ceil(me.ar);$('hpB').style.width=me.hp+'%';$('arB').style.width=me.ar+'%';$('ammo').textContent=ammo[w]+' / '+reserve[w];$('score').textContent=k+' : '+d}
+function reset(){gen++;k=d=0;over=false;firing=false;endAt=Date.now()+180000;cd.fill(0);fxList=[];$('burn').style.opacity=0;$('end').hidden=$('lobby').hidden=true;spawn()}
+function finish(){if(over)return;over=true;firing=false;const r=k>d?'G‘alaba':k<d?'Mag‘lubiyat':'Durang';$('result').textContent=r;$('kd').textContent='Urib tushirdingiz: '+k+', yiqildingiz: '+d;$('end').hidden=false;sting(k>d)}
+function damage(n,h){if(over||me.dead)return;const soak=Math.min(me.ar,n*.6);me.ar-=soak;me.hp=Math.max(0,me.hp-n+soak);
+ $('hurt').style.opacity=1;setTimeout(()=>$('hurt').style.opacity=0,200);buzz(90);
+ if(h!=null&&heading!=null){$('dir').style.transform=`rotate(${h+180-heading}deg)`;$('dir').style.opacity=1;clearTimeout(dirT);dirT=setTimeout(()=>$('dir').style.opacity=0,900)}
+ if(!me.hp){me.dead=true;firing=false;d++;send({t:'died'});$('burn').style.opacity=0;toast('Yiqildingiz! Qayta tirilmoqda');const g=gen;setTimeout(()=>{if(g==gen&&!over)spawn()},3000);if(d>=3)finish()}
+ hud()}
+function toast(s,x=innerWidth/2-60,y=innerHeight*.38){const e=document.createElement('div');e.className='num';e.textContent=s;e.style.left=x+'px';e.style.top=y+'px';document.body.append(e);setTimeout(()=>e.remove(),800)}
+
+/* Target lock and hit test: compare camera colors near the crosshair */
+const sc=document.createElement('canvas');sc.width=sc.height=64;const sx=sc.getContext('2d',{willReadFrequently:true});
+function sample(dx,dy){const v=$('cam');if(!v.videoWidth)return[];const s=Math.min(v.videoWidth,v.videoHeight)*.4;sx.drawImage(v,(v.videoWidth-s)/2,(v.videoHeight-s)/2,s,s,0,0,64,64);const p=sx.getImageData(29+dx,29+dy,6,6).data,out=[];for(let i=0;i<p.length;i+=4){const t=p[i]+p[i+1]+p[i+2]+1;out.push([p[i]/t,p[i+1]/t,t/3])}return out}
+const isTarget=p=>Math.hypot(p[0]-target[0],p[1]-target[1])<.055&&p[2]>target[2]*.45&&p[2]<target[2]*1.9;
+
+/* Weapons */
+function shoot(){const now=performance.now(),s=W[w];if(over||me.dead||reloadT||now<nextShot)return;if(!ammo[w]){reload();return}
+ nextShot=now+s.gap;ammo[w]--;const j=s.spread+spread;
+ const px=sample(rnd(-j,j)*.6|0,rnd(-j,j)*.6|0);
+ if(target&&px.filter(isTarget).length>px.length*.3){send({t:'hit',n:s.dmg,h:heading});$('hm').style.opacity=1;setTimeout(()=>$('hm').style.opacity=0,120);toast(s.dmg,innerWidth/2+rnd(10,40),innerHeight/2-40);tone(1500,.05,.2)}
+ spread=Math.min(20,spread+(w?3:4));
+ const g=$('gun'),c=w?'hard':'kick';g.classList.add(c);setTimeout(()=>g.classList.remove(c),55);
+ noise(w?.16:.12,.8,w?1800:3500);tone(w?130:220,.09,.3,'sawtooth',45);buzz(w?25:35);
+ for(let i=0;i<6;i++)part(innerWidth*.62,innerHeight*.62,i?rnd(-5,5):7,i?rnd(-6,2):-8,i?'#ffc94d':'#d8a23a',20,i?2:5);
+ hud()}
+function reload(){const s=W[w];if(reloadT||over||me.dead||ammo[w]==s.mag||!reserve[w])return;const i=w;$('gun').classList.add('rel');tone(500,.05,.2);tone(300,.07,.25,'square',300,s.rel/2000);
+ reloadT=setTimeout(()=>{const n=Math.min(s.mag-ammo[i],reserve[i]);ammo[i]+=n;reserve[i]-=n;reloadT=0;$('gun').classList.remove('rel');tone(800,.06,.2);hud()},s.rel)}
+function pick(i){clearTimeout(reloadT);reloadT=0;firing=false;w=i;$('gun').classList.remove('rel');$('pistol').toggleAttribute('hidden',i!=0);$('rifle').toggleAttribute('hidden',i!=1);$('w0').classList.toggle('on',!i);$('w1').classList.toggle('on',!!i);tone(400,.05);hud()}
+
+/* Grenades and particles */
+const part=(x,y,vx,vy,col,life,r,grow=0,g=.3)=>fxList.push({x,y,vx,vy,col,life,max:life,r,grow,g});
+function throwG(i){if(over||me.dead||Date.now()<cd[i])return;cd[i]=Date.now()+G[i][2]*1000;const g=gen;
+ part(innerWidth*.8,innerHeight*.75,-innerWidth*.3/54,-13,['#f70','#6a4','#bbb','#fff'][i],54,14,-.18,.3);noise(.25,.2,900);
+ setTimeout(()=>{if(g==gen&&!over){send({t:'gren',k:G[i][0]});toast(G[i][1]+' tushdi')}},900)}
+function impact(kind){if(over||me.dead)return;const W2=innerWidth,H=innerHeight,g=gen,life=me;
+ if(kind=='he'){$('world').classList.remove('shake');void $('world').offsetWidth;$('world').classList.add('shake');part(W2/2,H/2,0,0,'#ffdca0',25,40,28,0);for(let i=0;i<60;i++)part(W2/2,H/2,rnd(-14,14),rnd(-16,9),'#f93',40,rnd(2,6));noise(1.1,1.6,500);tone(90,.8,.6,'sine',28);buzz([200,60,150]);damage(55)}
+ if(kind=='molotov'){$('burn').style.opacity=1;let n=0;const id=setInterval(()=>{if(g!=gen||life!=me||me.dead||over||++n>10){clearInterval(id);$('burn').style.opacity=0;return}damage(5);noise(.5,.5,rnd(600,2500));for(let i=0;i<14;i++)part(rnd(0,W2),H,rnd(-1,1),rnd(-9,-3),i%3?'#ff7a1a':'#ffd35a',60,rnd(2,7),0,-.02)},500)}
+ if(kind=='smoke'){noise(2,.5,1200);for(let i=0;i<70;i++)part(rnd(0,W2),rnd(0,H),rnd(-.5,.5),rnd(-.4,.2),'smoke',rnd(380,460),rnd(80,150),.15,0)}
+ if(kind=='flash'){const f=$('flash');noise(.3,1.2,6000);tone(3800,4,.15,'sine');buzz(300);f.style.transition='none';f.style.opacity=1;void f.offsetWidth;f.style.transition='opacity 2.8s ease-in 1.2s';f.style.opacity=0}}
+const cv=$('fx'),cx=cv.getContext('2d');
+function size(){cv.width=innerWidth;cv.height=innerHeight}addEventListener('resize',size);size();
+const puff=document.createElement('canvas');puff.width=puff.height=128;{const c=puff.getContext('2d'),gr=c.createRadialGradient(64,64,5,64,64,64);gr.addColorStop(0,'#a8b0b0');gr.addColorStop(.6,'#8d9696e0');gr.addColorStop(1,'#8d969600');c.fillStyle=gr;c.fillRect(0,0,128,128)}
+
+/* Main loop */
+function loop(){requestAnimationFrame(loop);if(!me)return;
+ if(firing&&w==1)shoot();spread*=.9;$('x').style.setProperty('--s',(W[w].spread+spread)*1.5+'px');
+ cx.clearRect(0,0,cv.width,cv.height);
+ fxList=fxList.filter(p=>--p.life>0);
+ for(const p of fxList){p.x+=p.vx;p.y+=p.vy;p.vy+=p.g;p.r=Math.max(1,p.r+p.grow);cx.globalAlpha=Math.min(1,p.life/(p.col=='smoke'?120:p.max));
+  if(p.col=='smoke')cx.drawImage(puff,p.x-p.r,p.y-p.r,p.r*2,p.r*2);else{cx.fillStyle=p.col;cx.beginPath();cx.arc(p.x,p.y,p.r,0,7);cx.fill()}}
+ cx.globalAlpha=1;
+ G.forEach((g,i)=>$('grens').children[i].style.setProperty('--cd',Math.max(0,cd[i]-Date.now())/g[2]*.36+'deg'));
+ if(!over){const s=Math.max(0,Math.ceil((endAt-Date.now())/1000));$('time').textContent=(s/60|0)+':'+String(s%60).padStart(2,'0');if(!s)finish()}}
+
+/* Network */
+function wire(c){conn=c;
+ c.on('open',()=>{clearInterval(retry);$('ping').textContent='ulandi';if(isHost){send({t:'start'});reset()}});
+ c.on('data',m=>{if(c!==conn)return;
+  if(m.t=='ping')send({t:'pong',ts:m.ts});
+  if(m.t=='pong'){rtt=Date.now()-m.ts;$('ping').textContent=rtt+' ms'}
+  if(m.t=='start')reset();
+  if(m.t=='hit')damage(m.n,m.h);
+  if(m.t=='gren')impact(m.k);
+  if(m.t=='died'&&!over){k++;hud();toast('Raqib yiqildi!');if(k>=3)finish()}});
+ c.on('close',lost);c.on('error',lost);
+ function lost(){if(c!==conn)return;conn=null;over=true;firing=false;$('ping').textContent='uzilgan';$('lobby').hidden=false;$('msg').textContent=isHost?'Raqib uzildi. Sahifani yopmang, u shu ID bilan qayta kira oladi.':'Aloqa uzildi. Har 4 soniyada qayta ulanilmoqda…';
+  if(!isHost){clearInterval(retry);retry=setInterval(dial,4000)}}}
+function dial(){if(conn&&conn.open)return;if(peer.disconnected)peer.reconnect();if(conn)conn.close();wire(peer.connect('arduel-'+code,{reliable:true}))}
+setInterval(()=>send({t:'ping',ts:Date.now()}),1500);
+async function camera(){if($('cam').srcObject)return true;
+ try{if(!navigator.mediaDevices)throw Error('HTTPS yoki localhost kerak');$('cam').srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});return true}
+ catch(e){$('msg').textContent='Kamera bloklangan ('+(e.name||'')+' '+e.message+'). HTTPS havolani Chrome yoki Safari’da oching, sayt sozlamalarida kameraga ruxsat bering va sahifani yangilang.';return false}}
+async function start(host){
+ initAudio();sensors();wake();
+ code=host?Array.from({length:6},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.random()*32|0]).join(''):$('room').value.trim().toUpperCase();
+ if(code.length!=6){$('msg').textContent='6 belgili xona ID’sini kiriting.';return}
+ if(!window.Peer){$('msg').textContent='PeerJS yuklanmadi. Internetni tekshirib, sahifani yangilang.';return}
+ $('host').disabled=$('join').disabled=true;
+ if(!await camera()){$('host').disabled=$('join').disabled=false;return}
+ isHost=host;$('code').textContent=code;$('msg').textContent='Ulanmoqda…';
+ peer=host?new Peer('arduel-'+code):new Peer();
+ peer.on('open',()=>{if(host){$('msg').textContent='Xona ID: '+code+'. Raqib kutilmoqda…';$('share').hidden=false}else if(!conn)dial()});
+ peer.on('connection',c=>{if(conn&&conn.open)c.on('open',()=>c.close());else wire(c)});
+ peer.on('disconnected',()=>setTimeout(()=>{if(!peer.destroyed&&peer.disconnected)peer.reconnect()},2000));
+ peer.on('error',e=>{$('msg').textContent=e.type=='peer-unavailable'?'Xona topilmadi. ID’ni tekshiring. Avval ulangan bo‘lsangiz, qayta urinilmoqda.':'Tarmoq xatosi: '+e.type+'. Takrorlansa, sahifani yangilang.';
+  if(!$('ping').textContent.includes('ms')&&['peer-unavailable','unavailable-id','network','server-error'].includes(e.type)&&!retry){peer.destroy();$('host').disabled=$('join').disabled=false}})}
+
+/* Device APIs */
+let sensing=false;
+function sensors(){if(sensing)return;sensing=true;const on=e=>{if(e.webkitCompassHeading!=null)heading=e.webkitCompassHeading;else if(e.absolute&&e.alpha!=null)heading=360-e.alpha};
+ const add=()=>{addEventListener('deviceorientationabsolute',on);addEventListener('deviceorientation',on)};
+ const D=window.DeviceOrientationEvent;if(D&&D.requestPermission)D.requestPermission().then(r=>r=='granted'&&add()).catch(()=>{});else add()}
+const wake=()=>navigator.wakeLock&&navigator.wakeLock.request('screen').catch(()=>{});
+document.addEventListener('visibilitychange',()=>{firing=false;if(!document.hidden){wake();ac&&ac.resume()}});
+
+/* Controls */
+const tap=(id,f)=>$(id).addEventListener('pointerdown',e=>{e.preventDefault();f()});
+G.forEach((g,i)=>{const b=document.createElement('button');b.className='gren';b.id='g'+i;b.textContent=g[1];$('grens').append(b);tap(b.id,()=>throwG(i))});
+tap('fire',()=>{firing=true;shoot()});
+['pointerup','pointercancel'].forEach(n=>addEventListener(n,()=>firing=false));
+tap('w0',()=>pick(0));tap('w1',()=>pick(1));tap('reload',reload);
+tap('lock',()=>{const p=sample(0,0);if(!p.length)return;target=[0,1,2].map(i=>p.reduce((a,q)=>a+q[i],0)/p.length);$('lock').classList.add('on');$('lock').textContent='Nishon belgilandi';toast('Belgilandi')});
+tap('mute',()=>{muted=!muted;initAudio();master.gain.value=muted?0:1;$('mute').textContent=muted?'🔇':'🔊'});
+$('host').onclick=()=>start(true);$('join').onclick=()=>start(false);
+$('again').onclick=()=>{if(conn&&conn.open){send({t:'start'});reset()}};
+const share=async()=>{const url=location.href.split('?')[0]+'?room='+code,text='AR Duel o‘yiniga qo‘shil. Xona ID: '+code+'\n'+url;
+ try{if(navigator.share)await navigator.share({text});else{await navigator.clipboard.writeText(text);toast('Nusxalandi')}}catch(e){}};
+$('share').onclick=share;$('code').onclick=()=>code&&share();
+$('room').value=new URLSearchParams(location.search).get('room')||'';
+spawn();loop();
+</script>
+</body>
+</html>
